@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         WebNovel Library Helper
 // @namespace    wn-library-helper
-// @version      0.12.0
+// @version      0.12.1
 // @description  Search, sort, unread badges and shelves for your WebNovel library
 // @match        https://www.webnovel.com/library*
 // @grant        GM_getValue
@@ -31,7 +31,7 @@
       width: 232px; padding: 12px; background: var(--bg); color: var(--fg); border: 1px solid var(--line);
       border-radius: 14px; box-shadow: 0 10px 30px #0000001f, 0 2px 6px #00000014;
       font-size: 13px; line-height: 1.4; text-align: left; }
-    #wnh-panel.wnh-collapsed { width: auto; padding: 0; border-radius: 999px; }
+    #wnh-panel.wnh-collapsed { width: auto; padding: 0; border: 0; border-radius: 999px; background: var(--accent); }
     #wnh-panel[hidden], #wnh-panel [hidden] { display: none !important; }
     #wnh-panel * { box-sizing: border-box; }
     #wnh-panel button, #wnh-panel input, #wnh-panel select { font: inherit; margin: 0 !important;
@@ -57,9 +57,16 @@
     #wnh-panel button.wnh-load, #wnh-panel button.wnh-open { height: 36px; padding: 0 14px; font-weight: bold; }
     #wnh-panel button.wnh-load { width: 100%; margin-top: 2px !important; border-radius: 8px;
       background: var(--accent); color: #fff; }
-    #wnh-panel button.wnh-open { display: flex; align-items: center; gap: 8px; border-radius: 999px;
-      background: transparent; }
-    .wnh-open svg { color: var(--accent); }
+    #wnh-panel button.wnh-open { display: flex; align-items: center; gap: 10px; height: 42px;
+      padding: 0 18px; border-radius: 999px; background: var(--accent); color: #fff; }
+    #wnh-panel button.wnh-open:hover { filter: brightness(1.08); }
+    /* Drawn with CSS, because the site's own styles can hide an SVG icon. */
+    .wnh-icon { flex: none; width: 16px; height: 12px; background:
+      linear-gradient(currentColor, currentColor) center top / 16px 2px no-repeat,
+      linear-gradient(currentColor, currentColor) center / 10px 2px no-repeat,
+      linear-gradient(currentColor, currentColor) center bottom / 4px 2px no-repeat; }
+    .wnh-open em { padding: 1px 8px; border-radius: 999px; background: #fff; color: #2f4fc0;
+      font-size: 12px; font-style: normal; }
     .wnh-foot { display: flex; justify-content: space-between; border-top: 1px solid var(--line);
       padding-top: 8px; }
     #wnh-panel .wnh-foot button { padding: 2px 4px; border-radius: 4px; background: transparent;
@@ -102,9 +109,9 @@
     <span class="wnh-pick"><select aria-label="${name}">${options}</select></span></label>`;
   panel.innerHTML = `
     <button type="button" class="wnh-open" aria-expanded="false">
-      <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2"
-        stroke-linecap="round" aria-hidden="true"><path d="M2 4h12M4 8h8M6 12h4"/></svg>
-      <span></span>
+      <i class="wnh-icon" aria-hidden="true"></i>
+      <span>Library tools</span>
+      <em hidden></em>
     </button>
     <div class="wnh-body">
       <div class="wnh-head"><strong>Library tools</strong><span class="wnh-count"></span>
@@ -147,8 +154,9 @@
     openButton.hidden = !collapsed;
     panel.classList.toggle('wnh-collapsed', collapsed);
     // While collapsed, still say when books are being filtered out.
-    openButton.querySelector('span').textContent =
-      `Library tools${filtered ? ` (${counter.textContent})` : ''}`;
+    const chip = openButton.querySelector('em');
+    chip.textContent = counter.textContent;
+    chip.hidden = !filtered;
   }
   function setCollapsed(value) {
     collapsed = value;
