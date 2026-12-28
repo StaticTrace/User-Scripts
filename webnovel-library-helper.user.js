@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         WebNovel Library Helper
 // @namespace    wn-library-helper
-// @version      0.10.0
+// @version      0.12.0
 // @description  Search, sort, unread badges and shelves for your WebNovel library
 // @match        https://www.webnovel.com/library*
 // @grant        GM_getValue
@@ -20,28 +20,77 @@
 
   const style = document.createElement('style');
   style.textContent = `
-    #wnh-panel { position: fixed; right: 16px; bottom: 16px; z-index: 99999; display: flex;
-      flex-direction: column; gap: 6px; width: 190px; box-sizing: border-box; text-align: center;
-      padding: 10px; background: #fff; color: #222; border: 1px solid #ccc;
-      border-radius: 10px; box-shadow: 0 4px 16px #0003; font: 14px sans-serif; }
-    #wnh-panel[hidden] { display: none; }
-    #wnh-panel input, #wnh-panel select, .wnh-shelf { padding: 4px; background: #fff;
-      color: #222; border: 1px solid #ccc; border-radius: 6px; }
-    .wnh-badge { position: absolute; top: 6px; right: 6px; padding: 2px 6px;
-      border-radius: 6px; background: #222d; color: #fff; font: bold 11px sans-serif; }
-    #wnh-panel input, #wnh-panel select { box-sizing: border-box; width: 100%; margin: 0 !important;
-      height: 30px !important; min-height: 0 !important; padding: 0 6px !important; }
-    .m-book select.wnh-shelf { flex: 1; min-width: 0; box-sizing: border-box; font-size: 12px;
-      height: 22px !important; min-height: 0 !important; line-height: 18px !important;
-      margin: 0 !important; padding: 0 4px !important; }
-    .wnh-row { display: flex; gap: 6px; }
-    #wnh-panel button.wnh-load, #wnh-panel button.wnh-seen { flex: none; }
-    .wnh-tools { display: flex; gap: 4px; width: 140px; margin-top: 2px; }
-    .m-book button.wnh-note { height: 22px; padding: 0 6px; font-size: 12px; background: #fff;
-      color: #222; border: 1px solid #ccc; border-radius: 6px; cursor: pointer; }
-    .m-book button.wnh-note.wnh-has-note { background: #ffd866; }
-    #wnh-panel button { flex: 1; height: 30px; padding: 0; background: #fff; color: #222;
-      border: 1px solid #ccc; border-radius: 6px; cursor: pointer; }
+    #wnh-panel, .wnh-tools { --bg: #fff; --fg: #1f222b; --muted: #676c78; --line: #e3e6ee;
+      --soft: #f3f5fa; --accent: #3b62e0; --reading: #17734a; --waiting: #8a5600;
+      --hold: #6548b5; --dropped: #b4283a; color-scheme: light; }
+    .wnh-dark #wnh-panel, .wnh-dark .wnh-tools { --bg: #202124; --fg: #e6e7ea; --muted: #a0a4ad;
+      --line: #383a40; --soft: #2b2d32; --accent: #4a6cdb; --reading: #6fd3a2; --waiting: #f2be5c;
+      --hold: #b9a5f5; --dropped: #ff8b96; color-scheme: dark; }
+
+    #wnh-panel { position: fixed; right: 16px; bottom: 16px; z-index: 99999; box-sizing: border-box;
+      width: 232px; padding: 12px; background: var(--bg); color: var(--fg); border: 1px solid var(--line);
+      border-radius: 14px; box-shadow: 0 10px 30px #0000001f, 0 2px 6px #00000014;
+      font-size: 13px; line-height: 1.4; text-align: left; }
+    #wnh-panel.wnh-collapsed { width: auto; padding: 0; border-radius: 999px; }
+    #wnh-panel[hidden], #wnh-panel [hidden] { display: none !important; }
+    #wnh-panel * { box-sizing: border-box; }
+    #wnh-panel button, #wnh-panel input, #wnh-panel select { font: inherit; margin: 0 !important;
+      min-height: 0 !important; color: var(--fg); border: 0; cursor: pointer; }
+    #wnh-panel :focus-visible, .wnh-tools :focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+    .wnh-body { display: flex; flex-direction: column; gap: 8px; }
+    .wnh-head { display: flex; align-items: center; gap: 8px; }
+    .wnh-head strong { font-size: 14px; color: var(--fg); }
+    .wnh-count { color: var(--muted); font-size: 12px; }
+    #wnh-panel button.wnh-close { margin-left: auto !important; width: 24px; height: 24px; padding: 0;
+      border-radius: 6px; background: transparent; color: var(--muted); font-size: 18px; line-height: 1; }
+    #wnh-panel input { width: 100%; height: 34px !important; padding: 0 12px !important;
+      border-radius: 8px; background: var(--soft); cursor: text; }
+    #wnh-panel input::placeholder { color: var(--muted) !important; opacity: 1; }
+    .wnh-field { display: flex; align-items: center; gap: 8px; margin: 0; font-weight: normal; }
+    .wnh-field > b { width: 36px; font-weight: normal; color: var(--muted); }
+    .wnh-pick, .wnh-chip { position: relative; flex: 1; min-width: 0; }
+    .wnh-pick::after, .wnh-chip::after { content: ''; position: absolute; right: 9px; top: 50%;
+      width: 5px; height: 5px; border: solid currentColor; border-width: 0 1.5px 1.5px 0;
+      transform: translateY(-70%) rotate(45deg); opacity: .6; pointer-events: none; }
+    #wnh-panel select { appearance: none !important; width: 100%; height: 32px !important;
+      padding: 0 24px 0 10px !important; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); }
+    #wnh-panel button.wnh-load, #wnh-panel button.wnh-open { height: 36px; padding: 0 14px; font-weight: bold; }
+    #wnh-panel button.wnh-load { width: 100%; margin-top: 2px !important; border-radius: 8px;
+      background: var(--accent); color: #fff; }
+    #wnh-panel button.wnh-open { display: flex; align-items: center; gap: 8px; border-radius: 999px;
+      background: transparent; }
+    .wnh-open svg { color: var(--accent); }
+    .wnh-foot { display: flex; justify-content: space-between; border-top: 1px solid var(--line);
+      padding-top: 8px; }
+    #wnh-panel .wnh-foot button { padding: 2px 4px; border-radius: 4px; background: transparent;
+      color: var(--muted); font-size: 12px; }
+    #wnh-panel .wnh-foot button:hover, #wnh-panel button.wnh-close:hover { color: var(--fg); background: var(--soft); }
+    #wnh-panel button.wnh-load:hover { filter: brightness(1.08); }
+
+    .wnh-badge { position: absolute; top: 6px; right: 6px; padding: 3px 8px; border-radius: 999px;
+      background: #111319cc; color: #fff; font-size: 11px; font-weight: bold; line-height: 1.3; }
+    .wnh-badge.wnh-new { background: #3b62e0; box-shadow: 0 2px 8px #0006; }
+    .wnh-badge.wnh-done { background: #11131999; color: #d5d7dc; font-weight: normal; }
+
+    .wnh-card h3 { min-height: 2lh; } /* one-line titles keep the controls level */
+    .wnh-tools { display: flex; gap: 6px; width: 140px; margin-top: 4px; font-size: 12px; }
+    .wnh-chip { display: flex; color: var(--muted); }
+    .wnh-chip[data-shelf="Reading"] { color: var(--reading); }
+    .wnh-chip[data-shelf="Waiting"] { color: var(--waiting); }
+    .wnh-chip[data-shelf="On hold"] { color: var(--hold); }
+    .wnh-chip[data-shelf="Dropped"] { color: var(--dropped); }
+    .m-book .wnh-tools select.wnh-shelf, .m-book .wnh-tools button.wnh-note { box-sizing: border-box;
+      height: 24px !important; min-height: 0 !important; margin: 0 !important; border: 0;
+      border-radius: 999px; font: inherit; line-height: 24px !important; background: var(--soft); cursor: pointer; }
+    .m-book .wnh-tools select.wnh-shelf { appearance: none !important; width: 100%; color: inherit;
+      padding: 0 20px 0 9px !important; }
+    .m-book .wnh-tools .wnh-chip[data-shelf]:not([data-shelf=""]) select {
+      background: color-mix(in srgb, currentColor 13%, transparent); font-weight: bold; }
+    .m-book .wnh-tools button.wnh-note { flex: none; padding: 0 9px; color: var(--muted); }
+    .m-book .wnh-tools button.wnh-note.wnh-has-note { background: var(--accent); color: #fff; font-weight: bold; }
+    .m-book .wnh-tools select.wnh-shelf:hover, .m-book .wnh-tools button.wnh-note:hover {
+      box-shadow: inset 0 0 0 1px currentColor; }
+    .wnh-tools option { background: var(--bg); color: var(--fg); font-weight: normal; }
   `;
   document.head.append(style);
 
@@ -49,34 +98,75 @@
   const panel = document.createElement('div');
   panel.id = 'wnh-panel';
   panel.hidden = true;
+  const pick = (label, name, options) => `<label class="wnh-field"><b>${label}</b>
+    <span class="wnh-pick"><select aria-label="${name}">${options}</select></span></label>`;
   panel.innerHTML = `
-    <input type="search" placeholder="Search titles, notes" aria-label="Search titles and notes">
-    <select aria-label="Sort books">
-      <option value="original">Original order</option>
-      <option value="least">Fewest unread first</option>
-      <option value="most">Most unread first</option>
-      <option value="title">Title A–Z</option>
-    </select>
-    <select aria-label="Filter by shelf">
-      <option value="all">All shelves</option>${shelfOptions}<option value="">No shelf</option>
-    </select>
-    <select aria-label="Filter by updates">
-      <option value="all">All books</option>
-      <option value="new">New only</option>
-      <option value="unread">Unread, no blue dot</option>
-      <option value="updated">Updated only</option>
-      <option value="unavailable">Unavailable only</option>
-    </select>
-    <span></span>
-    <button type="button" class="wnh-load">Load all books</button>
-    <button type="button" class="wnh-seen">Mark all seen</button>
-    <div class="wnh-row"><button type="button">Back up</button><button type="button">Restore</button></div>`;
+    <button type="button" class="wnh-open" aria-expanded="false">
+      <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2"
+        stroke-linecap="round" aria-hidden="true"><path d="M2 4h12M4 8h8M6 12h4"/></svg>
+      <span></span>
+    </button>
+    <div class="wnh-body">
+      <div class="wnh-head"><strong>Library tools</strong><span class="wnh-count"></span>
+        <button type="button" class="wnh-close" aria-label="Hide library tools" title="Hide">–</button></div>
+      <input type="search" placeholder="Search titles, notes" aria-label="Search titles and notes">
+      ${pick('Sort', 'Sort books', `
+        <option value="original">Site order</option>
+        <option value="least">Fewest unread first</option>
+        <option value="most">Most unread first</option>
+        <option value="title">Title A–Z</option>`)}
+      ${pick('Shelf', 'Filter by shelf', `
+        <option value="all">All shelves</option>${shelfOptions}<option value="">No shelf</option>`)}
+      ${pick('Show', 'Filter by updates', `
+        <option value="all">All books</option>
+        <option value="new">New only</option>
+        <option value="unread">Unread, not updated</option>
+        <option value="updated">Updated only</option>
+        <option value="unavailable">Unavailable only</option>`)}
+      <button type="button" class="wnh-load">Load all books</button>
+      <div class="wnh-foot">
+        <button type="button" class="wnh-seen">Mark all seen</button>
+        <button type="button" class="wnh-backup">Back up</button>
+        <button type="button" class="wnh-restore">Restore</button>
+      </div>
+    </div>`;
   document.body.append(panel);
 
   const search = panel.querySelector('input');
   const [sort, filter, updates] = panel.querySelectorAll('select');
-  const counter = panel.querySelector('span');
+  const counter = panel.querySelector('.wnh-count');
   sort.value = GM_getValue('sort', 'original');
+
+  // Starts collapsed on narrow windows, where the open panel would cover books.
+  const openButton = panel.querySelector('.wnh-open');
+  const body = panel.querySelector('.wnh-body');
+  let collapsed = GM_getValue('collapsed', window.innerWidth < 1480);
+  let filtered = false;
+  function drawToggle() {
+    body.hidden = collapsed;
+    openButton.hidden = !collapsed;
+    panel.classList.toggle('wnh-collapsed', collapsed);
+    // While collapsed, still say when books are being filtered out.
+    openButton.querySelector('span').textContent =
+      `Library tools${filtered ? ` (${counter.textContent})` : ''}`;
+  }
+  function setCollapsed(value) {
+    collapsed = value;
+    GM_setValue('collapsed', collapsed);
+    drawToggle();
+    (collapsed ? openButton : panel.querySelector('.wnh-close')).focus();
+  }
+  openButton.addEventListener('click', () => setCollapsed(false));
+  panel.querySelector('.wnh-close').addEventListener('click', () => setCollapsed(true));
+
+  // Match the controls to whatever background the page is actually showing.
+  function isDarkPage() {
+    for (let el = document.querySelector('.m-book') || document.body; el; el = el.parentElement) {
+      const [r, g, b, a = 1] = (getComputedStyle(el).backgroundColor.match(/[\d.]+/g) || []).map(Number);
+      if (b !== undefined && a > 0.5) return 0.299 * r + 0.587 * g + 0.114 * b < 128;
+    }
+    return false;
+  }
 
   // Only library cards have the edit-mode checkbox, so recommendations are skipped.
   const getCards = () => [...document.querySelectorAll('.m-book')]
@@ -114,6 +204,7 @@
   function decorate(book) {
     const { card, link, id, total, unread, hasProgress, unavailable } = book;
     let isNew = false;
+    card.classList.add('wnh-card');
     if (!books[id]) { books[id] = {}; isNew = true; }
     const entry = books[id];
     if (hasProgress && !entry.seen) { entry.seen = total; isNew = true; }
@@ -137,6 +228,8 @@
     const text = unavailable ? 'Unavailable' :
       (unread ? `${unread} unread` : 'Caught up') + (added > 0 ? `, ${added} new` : '');
     if (badge.textContent !== text) badge.textContent = text;
+    badge.classList.toggle('wnh-new', added > 0);
+    badge.classList.toggle('wnh-done', !unavailable && !unread);
 
     const shelf = card.querySelector('.wnh-shelf');
     if (shelf) shelf.value = entry.shelf || '';
@@ -154,7 +247,6 @@
       const note = document.createElement('button');
       note.type = 'button';
       note.className = 'wnh-note';
-      note.textContent = 'Note';
       note.addEventListener('click', () => {
         const text = prompt(`Note for ${book.title || 'this book'}`, entry.note || '');
         if (text === null) return;
@@ -162,19 +254,26 @@
         save();
         refresh();
       });
+      const chip = document.createElement('span');
+      chip.className = 'wnh-chip';
+      chip.append(select);
       const tools = document.createElement('div');
       tools.className = 'wnh-tools';
-      tools.append(select, note);
+      tools.append(chip, note);
       card.append(tools);
     }
     const noteButton = card.querySelector('.wnh-note');
     noteButton.title = entry.note || 'Add a note'; // hover to read it
     noteButton.classList.toggle('wnh-has-note', Boolean(entry.note));
+    const noteLabel = entry.note ? 'Note' : '+ Note';
+    if (noteButton.textContent !== noteLabel) noteButton.textContent = noteLabel;
+    card.querySelector('.wnh-chip').dataset.shelf = entry.shelf || '';
     return isNew;
   }
 
   function render() {
     observer.disconnect(); // don't react to our own changes
+    document.documentElement.classList.toggle('wnh-dark', isDarkPage());
     const cards = getCards();
     const list = cards.map(readCard).filter(Boolean);
     let changed = false;
@@ -224,6 +323,9 @@
       if (show) shown++;
     }
     counter.textContent = `${shown} of ${list.length}`;
+    filtered = shown < list.length;
+    counter.hidden = !filtered;
+    drawToggle();
     panel.hidden = !list.length;
 
     observer.observe(document.body, { childList: true, subtree: true });
@@ -273,7 +375,8 @@
     if (picker.files[0]) await restore(picker.files[0]);
     picker.value = '';
   });
-  const [backUpButton, restoreButton] = panel.querySelectorAll('.wnh-row button');
+  const backUpButton = panel.querySelector('.wnh-backup');
+  const restoreButton = panel.querySelector('.wnh-restore');
   backUpButton.addEventListener('click', backUp);
   restoreButton.addEventListener('click', () => picker.click());
 
