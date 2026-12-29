@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         WebNovel Ranking Helper
 // @namespace    wn-ranking-helper
-// @version      0.6.0
+// @version      0.7.0
 // @description  Search, tag, genre and author filters and a hide button for WebNovel novel and fan-fic rankings
 // @match        https://www.webnovel.com/ranking/*
 // @grant        GM_getValue
@@ -15,13 +15,13 @@
   const TITLE = 'h3 a[href*="/book/"]';
   let timer = 0;
 
-  // One collapsible chip list per entry. A book has one genre and one author, so it
+  // One tab per entry. A book has one genre and one author, so it
   // needs to match any "only" genre or author, but every "only" tag.
   const sections = [
     { label: 'Tags', field: 'tags', stored: 'excluded', match: 'every' },
     { label: 'Genres', field: 'genres', stored: 'excludedGenres', match: 'some' },
     { label: 'Authors', field: 'authors', stored: 'excludedAuthors', match: 'some' },
-  ].map(section => ({ ...section, only: new Set(), excluded: new Set(), drawn: '' }));
+  ].map(section => ({ ...section, only: new Set(), excluded: new Set(), query: '' }));
 
   const load = key => new Set(GM_getValue(key, []));
   function toggle(key, value) {
@@ -38,37 +38,57 @@
 
   const style = document.createElement('style');
   style.textContent = `
-    #wnr-panel, .wnr-hide { --bg: #fff; --fg: #1f222b; --soft: #f3f5fa; --line: #e3e6ee; --accent: #3b62e0; }
-    .wnr-dark #wnr-panel, .wnr-dark .wnr-hide {
-      --bg: #202124; --fg: #e6e7ea; --soft: #2b2d32; --line: #383a40; --accent: #4a6cdb; }
+    #wnr-panel, .wnr-hide { --bg: #fff; --fg: #1c1e26; --muted: #666b7a; --soft: #f1f3f8;
+      --line: #e1e4ec; --accent: #3b62e0; --danger: #c22f42; }
+    .wnr-dark #wnr-panel, .wnr-dark .wnr-hide { --bg: #1d1e22; --fg: #e8e9ec; --muted: #a0a4b1;
+      --soft: #2a2c32; --line: #3a3d45; --accent: #4a6cdb; --danger: #d64558; }
     #wnr-panel { position: fixed; right: 16px; bottom: 16px; z-index: 99999; box-sizing: border-box;
-      width: 280px; max-height: calc(100vh - 32px); overflow: auto; padding: 12px; background: var(--bg);
-      color: var(--fg); border: 1px solid var(--line); border-radius: 14px; box-shadow: 0 10px 30px #0003;
-      font-size: 13px; line-height: 1.4; text-align: left; }
-    #wnr-panel.wnr-collapsed { width: auto; padding: 0; border: 0; background: none; box-shadow: none; }
+      width: 320px; height: min(640px, calc(100vh - 32px)); color: var(--fg); background: var(--bg);
+      border: 1px solid var(--line); border-radius: 16px; box-shadow: 0 16px 40px #0004;
+      font: 13px/1.4 system-ui, sans-serif; text-align: left; }
+    #wnr-panel * { box-sizing: border-box; }
     #wnr-panel[hidden], #wnr-panel [hidden] { display: none !important; }
-    .wnr-body { display: flex; flex-direction: column; gap: 8px; }
-    .wnr-head { display: flex; align-items: center; gap: 8px; }
-    .wnr-head button { margin-left: auto; }
-    #wnr-panel input[type="search"] { box-sizing: border-box; width: 100%; height: 32px; padding: 0 12px;
-      border: 1px solid var(--line); border-radius: 8px; background: var(--soft); color: var(--fg);
+    .wnr-body { display: flex; flex-direction: column; gap: 10px; height: 100%; padding: 14px; overflow: auto; }
+    .wnr-head, .wnr-tabs, .wnr-active, .wnr-foot { flex: none; }
+    .wnr-head { display: flex; justify-content: space-between; align-items: start; }
+    .wnr-head strong { font-size: 15px; }
+    .wnr-count, .wnr-n, .wnr-none, .wnr-tabs span { color: var(--muted); font-variant-numeric: tabular-nums; }
+    #wnr-panel button, .wnr-hide { font: inherit; margin: 0; padding: 4px 10px; border: 1px solid var(--line);
+      border-radius: 8px; background: var(--bg); color: var(--fg); cursor: pointer; }
+    #wnr-panel button:hover, .wnr-hide:hover { border-color: var(--accent); }
+    #wnr-panel :focus-visible, .wnr-hide:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+    #wnr-panel input[type="search"] { flex: none; width: 100%; height: 34px; margin: 0; padding: 0 12px;
+      border: 1px solid var(--line); border-radius: 10px; background: var(--soft); color: var(--fg);
       font: inherit; }
-    #wnr-panel summary { cursor: pointer; }
-    #wnr-panel button, .wnr-hide { font: inherit; padding: 2px 9px; border: 1px solid var(--line);
-      border-radius: 999px; background: var(--soft); color: var(--fg); cursor: pointer; }
-    #wnr-panel button.wnr-open { padding: 10px 18px; border: 0; background: var(--accent); color: #fff;
-      font-weight: bold; }
-    .wnr-chips { display: flex; flex-wrap: wrap; gap: 4px; max-height: 30vh; overflow: auto;
-      padding: 6px 2px 2px; }
-    #wnr-panel .wnr-chips button { font-size: 11px; }
-    #wnr-panel .wnr-chips button[data-state="only"] { background: var(--accent); color: #fff; }
-    #wnr-panel .wnr-chips button[data-state="not"] { text-decoration: line-through; color: #d93a4c;
-      border-color: currentColor; }
-    .wnr-hide { margin: 4px 0; font-size: 12px; }
-    #wnr-panel .wnr-find { margin-top: 6px; }
-    .wnr-none { padding: 6px 2px 0; opacity: 0.7; }
+    .wnr-active { display: flex; flex-wrap: wrap; gap: 4px; max-height: 84px; overflow: auto; }
+    #wnr-panel .wnr-active button[data-state="only"] { background: var(--accent); color: #fff; }
+    #wnr-panel .wnr-active button[data-state="not"] { border-color: var(--danger); color: var(--danger); }
+    #wnr-panel .wnr-active .wnr-clear { border-color: transparent; text-decoration: underline; }
+    .wnr-tabs { display: flex; gap: 2px; padding: 3px; border-radius: 10px; background: var(--soft); }
+    #wnr-panel .wnr-tabs button { flex: 1; padding: 4px; border-color: transparent; background: none; }
+    #wnr-panel .wnr-tabs button[aria-pressed="true"] { background: var(--bg); border-color: var(--line);
+      font-weight: 600; }
+    .wnr-tabs span { margin-left: 5px; font-weight: 400; }
+    .wnr-list { flex: 1; min-height: 80px; overflow-y: auto; }
+    .wnr-row { display: flex; align-items: center; gap: 6px; padding: 4px 3px;
+      border-bottom: 1px solid var(--line); }
+    .wnr-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    #wnr-panel .wnr-row button { padding: 2px 8px; font-size: 12px; }
+    #wnr-panel .wnr-row button[aria-pressed="true"] { color: #fff; border-color: transparent; }
+    #wnr-panel .wnr-row [data-mode="only"][aria-pressed="true"] { background: var(--accent); }
+    #wnr-panel .wnr-row [data-mode="not"][aria-pressed="true"] { background: var(--danger); }
+    .wnr-body label { display: flex; align-items: center; gap: 8px; margin: 0; }
     .wnr-foot { display: flex; gap: 8px; }
-    .wnr-foot button { flex: 1; }
+    #wnr-panel .wnr-foot button { flex: 1; padding: 7px; }
+    #wnr-panel.wnr-collapsed { left: auto; right: 16px; bottom: 16px; width: auto; height: auto;
+      border: 0; background: none; box-shadow: none; }
+    .wnr-collapsed .wnr-body { display: none; }
+    #wnr-panel .wnr-open { padding: 11px 18px; border: 0; border-radius: 999px; background: var(--accent);
+      color: #fff; font-weight: 600; box-shadow: 0 6px 18px #0004; }
+    .wnr-hide { margin: 4px 0; padding: 1px 10px; font-size: 12px; background: var(--soft); }
+    @media (max-width: 520px) {
+      #wnr-panel { left: 0; right: 0; bottom: 0; width: auto; height: 80vh; border-radius: 16px 16px 0 0; }
+    }
   `;
   document.head.append(style);
 
@@ -76,12 +96,17 @@
   panel.id = 'wnr-panel';
   panel.hidden = true;
   panel.innerHTML = `
-    <button type="button" class="wnr-open">Ranking tools</button>
+    <button type="button" class="wnr-open">Filters</button>
     <div class="wnr-body">
-      <div class="wnr-head"><strong>Ranking tools</strong><span class="wnr-count"></span>
-        <button type="button" class="wnr-close" aria-label="Hide ranking tools">–</button></div>
-      <input type="search" placeholder="Title, description, tag, author" aria-label="Search">
-      <label><input type="checkbox"> Show hidden books</label>
+      <div class="wnr-head"><div><strong>Ranking filters</strong><div class="wnr-count" role="status"></div></div>
+        <button type="button" class="wnr-close" aria-label="Close filters">×</button></div>
+      <input type="search" class="wnr-query" placeholder="Search title, author, tag" aria-label="Search books">
+      <div class="wnr-active" hidden></div>
+      <div class="wnr-tabs"></div>
+      <input type="search" class="wnr-find" placeholder="Find tags" aria-label="Find in this list">
+      <div class="wnr-none" hidden></div>
+      <div class="wnr-list"></div>
+      <label><input type="checkbox"><span class="wnr-hidden">Show hidden books</span></label>
       <div class="wnr-foot"><button type="button" class="wnr-save">Save filters</button>
         <button type="button" class="wnr-load">Load filters</button></div>
       <input type="file" accept=".json" hidden>
@@ -89,10 +114,16 @@
   document.body.append(panel);
 
   const $ = selector => panel.querySelector(selector);
-  const search = $('input[type="search"]');
+  const search = $('.wnr-query');
+  const find = $('.wnr-find');
+  const list = $('.wnr-list');
+  const activeBar = $('.wnr-active');
+  const none = $('.wnr-none');
   const showHidden = $('input[type="checkbox"]');
   const body = $('.wnr-body');
   const openButton = $('.wnr-open');
+  let current = sections[0];
+  let drawnList = '';
 
   // The author isn't a link: it's the text after the genre, as in "Games · Name".
   function readAuthor(el) {
@@ -162,41 +193,98 @@
     if (button.textContent !== label) button.textContent = label;
   }
 
-  // Narrows a section's chips to what's typed in its own search box.
-  function filterChips({ find, box, none }) {
-    const query = find.value.trim().toLowerCase();
-    let found = 0;
-    for (const chip of box.children) {
-      chip.hidden = !chip.dataset.value.toLowerCase().includes(query);
-      if (!chip.hidden) found++;
-    }
-    none.hidden = !query || found > 0;
+  function make(tag, props, ...children) {
+    const el = Object.assign(document.createElement(tag), props);
+    el.append(...children);
+    return el;
   }
 
-  // Rebuilds a section's chips only when something about them changes.
-  function drawSection(section, cards) {
-    const { label, field, only, excluded, summary, box } = section;
-    const counts = new Map([...only, ...excluded].map(value => [value, 0]));
-    for (const card of cards) {
-      for (const value of card[field]) counts.set(value, (counts.get(value) || 0) + 1);
+  // Sets a value to 'only', 'not' (hide) or '' (off).
+  function setFilter(section, value, mode) {
+    const excluded = load(section.stored);
+    excluded.delete(value);
+    section.only.delete(value);
+    if (mode === 'only') section.only.add(value);
+    if (mode === 'not') excluded.add(value);
+    GM_setValue(section.stored, [...excluded]);
+  }
+
+  // Narrows the open list to what's typed above it.
+  function filterRows() {
+    const query = current.query.trim().toLowerCase();
+    let found = 0;
+    for (const row of list.children) {
+      row.hidden = !row.dataset.value.toLowerCase().includes(query);
+      if (!row.hidden) found++;
     }
-    const chips = [...counts]
-      .sort(([a, m], [b, n]) => n - m || a.localeCompare(b))
-      .map(([value, n]) => [value, n, only.has(value) ? 'only' : excluded.has(value) ? 'not' : '']);
-    if (section.drawn === JSON.stringify(chips)) return;
-    section.drawn = JSON.stringify(chips);
-    const active = only.size + excluded.size;
-    const listed = chips.filter(([, n]) => n).length;
-    summary.textContent = `${label} (${listed})${active ? `, ${active} active` : ''}`;
-    box.replaceChildren(...chips.map(([value, n, state]) => {
-      const button = document.createElement('button');
-      button.type = 'button';
-      button.title = 'Click: only this, then hide it, then off';
-      button.textContent = `${value} ${n}`;
-      Object.assign(button.dataset, { value, state });
-      return button;
+    const name = current.label.toLowerCase();
+    none.hidden = found > 0;
+    none.textContent = query ? `No matching ${name}` : `No ${name} on this page`;
+  }
+
+  // Updates the tab counts, and rebuilds the open list only when it changes.
+  function drawList(cards) {
+    for (const section of sections) {
+      const counts = new Map([...section.only, ...section.excluded].map(value => [value, 0]));
+      for (const card of cards) {
+        for (const value of card[section.field]) counts.set(value, (counts.get(value) || 0) + 1);
+      }
+      section.rows = [...counts]
+        .sort(([a, m], [b, n]) => n - m || a.localeCompare(b))
+        .map(([value, n]) => [value, n,
+          section.only.has(value) ? 'only' : section.excluded.has(value) ? 'not' : '']);
+      section.tab.lastChild.textContent = section.rows.filter(([, n]) => n).length;
+      section.tab.setAttribute('aria-pressed', section === current);
+    }
+    const key = JSON.stringify([current.field, current.rows]);
+    if (key === drawnList) return;
+    drawnList = key;
+    const top = list.scrollTop;
+    list.replaceChildren(...current.rows.map(([value, n, state]) => {
+      const button = (mode, text) => {
+        const el = make('button', { type: 'button' }, text);
+        el.dataset.mode = mode;
+        el.setAttribute('aria-pressed', state === mode);
+        el.setAttribute('aria-label', `${text} ${value}`);
+        return el;
+      };
+      const row = make('div', { className: 'wnr-row' },
+        make('span', { className: 'wnr-name', title: value }, value),
+        make('span', { className: 'wnr-n' }, n),
+        button('only', 'Only'), button('not', 'Hide'));
+      Object.assign(row.dataset, { value, state });
+      return row;
     }));
-    filterChips(section);
+    list.scrollTop = top;
+    filterRows();
+  }
+
+  // Every active filter in one place, each removable with a click.
+  function drawActive() {
+    const pills = sections.flatMap(section => [
+      ...[...section.only].map(value => [section, value, 'only']),
+      ...[...section.excluded].map(value => [section, value, 'not']),
+    ]).map(([section, value, state]) => {
+      const pill = make('button', { type: 'button', title: 'Remove this filter' },
+        `${state === 'only' ? 'Only' : 'Hide'} ${value} ×`);
+      pill.dataset.state = state;
+      pill.addEventListener('click', () => { setFilter(section, value, ''); apply(); });
+      return pill;
+    });
+    activeBar.hidden = !pills.length;
+    if (!pills.length) return activeBar.replaceChildren();
+    const clear = make('button', { type: 'button', className: 'wnr-clear' }, 'Clear all');
+    clear.addEventListener('click', clearFilters);
+    activeBar.replaceChildren(...pills, clear);
+  }
+
+  function clearFilters() {
+    if (!confirm('Clear all tag, genre and author filters?')) return;
+    for (const section of sections) {
+      section.only.clear();
+      GM_setValue(section.stored, []);
+    }
+    apply();
   }
 
   // Writes hidden books and filter picks to a file, for another browser or device.
@@ -247,14 +335,18 @@
     for (const section of sections) section.excluded = load(section.stored);
     const query = search.value.trim().toLowerCase();
     let shown = 0;
+    let hiddenHere = 0;
     for (const card of cards) {
       const isHidden = hidden.has(card.id);
       const visible = isVisible(card, isHidden, query);
       drawHideButton(card, isHidden);
       card.el.style.display = visible ? '' : 'none';
+      card.el.style.opacity = isHidden ? '0.5' : '';
       if (visible) shown++;
+      if (isHidden) hiddenHere++;
     }
-    for (const section of sections) drawSection(section, cards);
+    drawList(cards);
+    drawActive();
 
     const collapsed = GM_getValue('collapsed', window.innerWidth < 1480);
     const count = `${shown} of ${cards.length}`;
@@ -262,8 +354,9 @@
     panel.classList.toggle('wnr-collapsed', collapsed);
     openButton.hidden = !collapsed;
     body.hidden = collapsed;
-    openButton.textContent = shown < cards.length ? `Ranking tools (${count})` : 'Ranking tools';
-    $('.wnr-count').textContent = count;
+    openButton.textContent = shown < cards.length ? `Filters ${shown}/${cards.length}` : 'Filters';
+    $('.wnr-count').textContent = `${count} books shown`;
+    $('.wnr-hidden').textContent = `Show hidden books (${hiddenHere})`;
     document.documentElement.classList.toggle('wnr-dark', isDarkPage());
     observer.observe(document.body, { childList: true, subtree: true });
   }
@@ -279,25 +372,30 @@
   });
 
   for (const section of sections) {
-    const details = document.createElement('details');
-    const name = section.label.toLowerCase();
-    details.innerHTML = `<summary></summary>
-      <input type="search" class="wnr-find" placeholder="Find ${name}" aria-label="Find ${name}">
-      <div class="wnr-chips"></div><div class="wnr-none" hidden>No matching ${name}</div>`;
-    [section.summary, section.find, section.box, section.none] = details.children;
-    section.find.addEventListener('input', () => filterChips(section));
-    showHidden.closest('label').before(details);
-
-    // Each click steps a chip through: off, only, hide, off.
-    section.box.addEventListener('click', event => {
-      const { value } = event.target.dataset;
-      if (!value) return;
-      if (section.only.delete(value) || load(section.stored).has(value)) toggle(section.stored, value);
-      else section.only.add(value);
-      apply();
-      [...section.box.children].find(chip => chip.dataset.value === value)?.focus();
+    section.tab = make('button', { type: 'button' }, section.label, make('span', {}));
+    section.tab.addEventListener('click', () => {
+      current = section;
+      find.value = section.query;
+      find.placeholder = `Find ${section.label.toLowerCase()}`;
+      list.scrollTop = 0;
+      render();
     });
+    $('.wnr-tabs').append(section.tab);
   }
+  find.addEventListener('input', () => { current.query = find.value; filterRows(); });
+  list.addEventListener('click', event => {
+    const button = event.target.closest('button');
+    if (!button) return;
+    const { value, state } = button.parentElement.dataset;
+    const { mode } = button.dataset;
+    setFilter(current, value, state === mode ? '' : mode);
+    apply();
+    [...list.children].find(row => row.dataset.value === value)
+      ?.querySelector(`[data-mode="${mode}"]`).focus({ preventScroll: true });
+  });
+  panel.addEventListener('keydown', event => {
+    if (event.key === 'Escape' && !event.target.value) $('.wnr-close').click();
+  });
   const picker = $('input[type="file"]');
   $('.wnr-save').addEventListener('click', saveFilters);
   $('.wnr-load').addEventListener('click', () => picker.click());
@@ -309,7 +407,7 @@
   showHidden.addEventListener('change', apply);
   window.addEventListener('focus', render);
   openButton.addEventListener('click', () => { GM_setValue('collapsed', false); render(); });
-  $('.wnr-close').addEventListener('click', () => { GM_setValue('collapsed', true); render(); });
+  $('.wnr-close').addEventListener('click', () => { GM_setValue('collapsed', true); render(); openButton.focus(); });
 
   render();
 })();
