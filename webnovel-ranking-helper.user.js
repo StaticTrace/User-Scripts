@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         WebNovel Ranking Helper
 // @namespace    wn-ranking-helper
-// @version      0.4.0
-// @description  Search, tag and genre filters and a hide button for WebNovel novel and fan-fic rankings
+// @version      0.6.0
+// @description  Search, tag, genre and author filters and a hide button for WebNovel novel and fan-fic rankings
 // @match        https://www.webnovel.com/ranking/*
 // @grant        GM_getValue
 // @grant        GM_setValue
@@ -15,11 +15,12 @@
   const TITLE = 'h3 a[href*="/book/"]';
   let timer = 0;
 
-  // One collapsible chip list per entry. A book has one genre, so it needs to match
-  // any "only" genre, but every "only" tag.
+  // One collapsible chip list per entry. A book has one genre and one author, so it
+  // needs to match any "only" genre or author, but every "only" tag.
   const sections = [
     { label: 'Tags', field: 'tags', stored: 'excluded', match: 'every' },
     { label: 'Genres', field: 'genres', stored: 'excludedGenres', match: 'some' },
+    { label: 'Authors', field: 'authors', stored: 'excludedAuthors', match: 'some' },
   ].map(section => ({ ...section, only: new Set(), excluded: new Set(), drawn: '' }));
 
   const load = key => new Set(GM_getValue(key, []));
@@ -64,6 +65,10 @@
     #wnr-panel .wnr-chips button[data-state="not"] { text-decoration: line-through; color: #d93a4c;
       border-color: currentColor; }
     .wnr-hide { margin: 4px 0; font-size: 12px; }
+    #wnr-panel .wnr-find { margin-top: 6px; }
+    .wnr-none { padding: 6px 2px 0; opacity: 0.7; }
+    .wnr-foot { display: flex; gap: 8px; }
+    .wnr-foot button { flex: 1; }
   `;
   document.head.append(style);
 
@@ -77,6 +82,9 @@
         <button type="button" class="wnr-close" aria-label="Hide ranking tools">–</button></div>
       <input type="search" placeholder="Title, description, tag, author" aria-label="Search">
       <label><input type="checkbox"> Show hidden books</label>
+      <div class="wnr-foot"><button type="button" class="wnr-save">Save filters</button>
+        <button type="button" class="wnr-load">Load filters</button></div>
+      <input type="file" accept=".json" hidden>
     </div>`;
   document.body.append(panel);
 
@@ -85,6 +93,16 @@
   const showHidden = $('input[type="checkbox"]');
   const body = $('.wnr-body');
   const openButton = $('.wnr-open');
+
+  // The author isn't a link: it's the text after the genre, as in "Games · Name".
+  function readAuthor(el) {
+    let text = '';
+    let node = el.querySelector('a[href*="/stories/"]')?.nextSibling;
+    for (; node; node = node.nextSibling) {
+      if (node.nodeType !== Node.COMMENT_NODE) text += node.textContent;
+    }
+    return text.replace(/^[\s·]+/, '').trim();
+  }
 
   function getCards() {
     const links = [...document.querySelectorAll(TITLE)];
@@ -100,6 +118,7 @@
         id: link.href.match(/_(\d+)(?:[/?#]|$)/)?.[1],
         tags: new Set(read('a[href*="/tags/"]').map(tag => tag.toUpperCase())),
         genres: new Set(read('a[href*="/stories/"]')),
+        authors: new Set([readAuthor(el)].filter(Boolean)),
       };
     }).filter(card => card.id);
   }
@@ -143,6 +162,17 @@
     if (button.textContent !== label) button.textContent = label;
   }
 
+  // Narrows a section's chips to what's typed in its own search box.
+  function filterChips({ find, box, none }) {
+    const query = find.value.trim().toLowerCase();
+    let found = 0;
+    for (const chip of box.children) {
+      chip.hidden = !chip.dataset.value.toLowerCase().includes(query);
+      if (!chip.hidden) found++;
+    }
+    none.hidden = !query || found > 0;
+  }
+
   // Rebuilds a section's chips only when something about them changes.
   function drawSection(section, cards) {
     const { label, field, only, excluded, summary, box } = section;
@@ -156,7 +186,8 @@
     if (section.drawn === JSON.stringify(chips)) return;
     section.drawn = JSON.stringify(chips);
     const active = only.size + excluded.size;
-    summary.textContent = active ? `${label} (${active} active)` : label;
+    const listed = chips.filter(([, n]) => n).length;
+    summary.textContent = `${label} (${listed})${active ? `, ${active} active` : ''}`;
     box.replaceChildren(...chips.map(([value, n, state]) => {
       const button = document.createElement('button');
       button.type = 'button';
@@ -165,6 +196,40 @@
       Object.assign(button.dataset, { value, state });
       return button;
     }));
+    filterChips(section);
+  }
+
+  // Writes hidden books and filter picks to a file, for another browser or device.
+  function saveFilters() {
+    const data = {
+      app: 'wn-ranking-helper',
+      hidden: [...load('hidden')],
+      excluded: Object.fromEntries(sections.map(s => [s.field, [...load(s.stored)]])),
+      only: Object.fromEntries(sections.map(s => [s.field, [...s.only]])),
+    };
+    const link = document.createElement('a');
+    link.href = URL.createObjectURL(
+      new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }));
+    link.download = `webnovel-ranking-filters-${new Date().toISOString().slice(0, 10)}.json`;
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(link.href), 10000);
+  }
+
+  // Adds a saved file's filters to the ones already here. It never removes a hidden one.
+  async function loadFilters(file) {
+    let data;
+    try { data = JSON.parse(await file.text()); } catch { data = null; }
+    if (data?.app !== 'wn-ranking-helper') return alert('That is not a ranking filters file.');
+    const strings = list => Array.isArray(list) ? list.filter(v => typeof v === 'string') : [];
+    const add = (key, list) => GM_setValue(key, [...new Set([...load(key), ...strings(list)])]);
+    add('hidden', data.hidden);
+    for (const { field, stored, only } of sections) {
+      add(stored, data.excluded?.[field]);
+      for (const value of strings(data.only?.[field])) only.add(value);
+      for (const value of load(stored)) only.delete(value); // hiding wins over "only"
+    }
+    apply();
+    alert('Filters loaded.');
   }
 
   function isDarkPage() {
@@ -215,8 +280,12 @@
 
   for (const section of sections) {
     const details = document.createElement('details');
-    details.innerHTML = '<summary></summary><div class="wnr-chips"></div>';
-    [section.summary, section.box] = details.children;
+    const name = section.label.toLowerCase();
+    details.innerHTML = `<summary></summary>
+      <input type="search" class="wnr-find" placeholder="Find ${name}" aria-label="Find ${name}">
+      <div class="wnr-chips"></div><div class="wnr-none" hidden>No matching ${name}</div>`;
+    [section.summary, section.find, section.box, section.none] = details.children;
+    section.find.addEventListener('input', () => filterChips(section));
     showHidden.closest('label').before(details);
 
     // Each click steps a chip through: off, only, hide, off.
@@ -229,6 +298,13 @@
       [...section.box.children].find(chip => chip.dataset.value === value)?.focus();
     });
   }
+  const picker = $('input[type="file"]');
+  $('.wnr-save').addEventListener('click', saveFilters);
+  $('.wnr-load').addEventListener('click', () => picker.click());
+  picker.addEventListener('change', async () => {
+    if (picker.files[0]) await loadFilters(picker.files[0]);
+    picker.value = '';
+  });
   search.addEventListener('input', apply);
   showHidden.addEventListener('change', apply);
   window.addEventListener('focus', render);
