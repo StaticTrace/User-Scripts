@@ -22,6 +22,7 @@ A small box showing the usage limit info that claude.ai sends.
 - 5-hour and weekly usage bars for each account used in this browser
 - Reset day and time. Click a time to switch to countdowns.
 - Click an account name to rename it
+- Click × beside another account to remove it
 - Click elsewhere on the box to shrink or expand it
 - Notification when a used limit resets (needs an open claude.ai tab)
 
