@@ -1,11 +1,12 @@
 # User-Scripts
 
-Userscripts for [Tampermonkey](https://www.tampermonkey.net/).
+Userscripts for [Tampermonkey](https://www.tampermonkey.net/) that add tools to claude.ai and WebNovel.
 
-| Script | Site | Install |
-| - | - | - |
-| Claude Usage Box | claude.ai | [Install](https://raw.githubusercontent.com/StaticTrace/User-Scripts/main/claude-usage-box.user.js) |
-| WebNovel Library Helper | webnovel.com/library | [Install](https://raw.githubusercontent.com/StaticTrace/User-Scripts/main/webnovel-library-helper.user.js) |
+| Script | Works on | What it does | Install |
+| - | - | - | - |
+| [Claude Usage Box](#claude-usage-box) | claude.ai | Usage limits and reset times | [Install](https://raw.githubusercontent.com/StaticTrace/User-Scripts/main/claude-usage-box.user.js) |
+| [WebNovel Library Helper](#webnovel-library-helper) | webnovel.com/library | Shelves, notes, sorting and unread badges | [Install](https://raw.githubusercontent.com/StaticTrace/User-Scripts/main/webnovel-library-helper.user.js) |
+| [WebNovel Ranking Helper](#webnovel-ranking-helper) | webnovel.com/ranking (novel and fanfic) | Search, filters and a hide button | [Install](https://raw.githubusercontent.com/StaticTrace/User-Scripts/main/webnovel-ranking-helper.user.js) |
 
 ## Installation
 
@@ -19,7 +20,8 @@ On Chrome-based browsers, you may also need to turn on **Allow User Scripts** (o
 
 A small box showing the usage limit info that claude.ai sends.
 
-- 5-hour and weekly usage bars for each account used in this browser
+- 5-hour and weekly usage for each account used in this browser
+- Yellow at 50% used, red at 80%
 - Reset day and time. Click a time to switch to countdowns.
 - Click an account name to rename it
 - Click × beside another account to remove it
@@ -33,16 +35,34 @@ An account's usage appears or updates after you send a message with it.
 Extra tools for your WebNovel library.
 
 - Search titles and notes
-- Sort by unread count or title
-- Filter by shelf or update status
+- Sort by site order, unread count or title
 - Shelves: Reading, Waiting, On hold, Dropped
-- Notes and unread badges
-- Load all books, and mark all as seen
-- Back up and restore shelves, notes and seen counts
+- Filter by shelf, or show only new, unread, updated or unavailable books
+- A note on any book (hover to read it)
+- Badges for unread and new chapters
+- **Load all books** and **Mark all seen**
+- **Back up** and **Restore** shelves, notes and seen counts
+
+## WebNovel Ranking Helper
+
+Filters for the novel and fan-fic ranking pages.
+
+- Search title, author, tags and description
+- **Tags**, **Genres** and **Authors** tabs, each with a count and its own find box
+- **Only** shows matching books and **Hide** removes them. A book must have every "only" tag, but only one of the "only" genres or authors.
+- Active filters listed together, removable one at a time or with **Clear all**
+- **Hide** button on each book, with a **Show hidden books** option
+- **Save filters** and **Load filters** to move them to another browser or device
+
+Hidden books and **Hide** filters are remembered. **Only** filters reset when the page reloads. Filters apply to the books loaded on the page.
 
 ## Privacy
 
-The scripts save their data in Tampermonkey's storage in your browser and do not send it anywhere else. Backup files from WebNovel Library Helper contain your library data, so check them before sharing.
+The scripts save their data in Tampermonkey's storage in your browser and make no network requests of their own.
+
+Claude Usage Box reads a copy of the replies claude.ai already receives, and saves the limit info, account IDs and any names you give them.
+
+Library backups and ranking filter files are saved to your computer. They show what you read or hide, so check them before sharing.
 
 ## Note
 
