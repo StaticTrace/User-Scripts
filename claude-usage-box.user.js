@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Claude Usage Box
 // @namespace    local.claude.usage
-// @version      2.5
+// @version      2.6
 // @description  Shows whatever usage limit info claude.ai sends
 // @match        https://claude.ai/*
 // @run-at       document-start
@@ -28,6 +28,18 @@
     if (answer === null) return;
     if (answer.trim()) names[id] = answer.trim();
     else delete names[id];
+    GM_setValue(NAMES, names);
+    render();
+  }
+
+  // Deletes the saved usage and name. Using that account again saves it again.
+  function remove(id, name) {
+    if (!confirm(`Remove saved account ${name}?\nThis only deletes its usage and name from this box.`)) return;
+    const accounts = load(); // read after the dialog, so newer data isn't overwritten
+    const names = GM_getValue(NAMES, {});
+    delete accounts[id];
+    delete names[id];
+    GM_setValue(KEY, accounts);
     GM_setValue(NAMES, names);
     render();
   }
@@ -284,6 +296,12 @@
         label.title = 'Click to rename';
         label.onclick = event => { event.stopPropagation(); rename(id); };
         row.append(label, text.slice(name.length));
+        if (id !== current) { // the current account is always listed
+          const x = span('×', 'margin-left:8px;padding:0 4px;color:#999;font-size:14px');
+          x.title = 'Remove saved account';
+          x.onclick = event => { event.stopPropagation(); remove(id, name); };
+          row.append(x);
+        }
       } else {
         row.textContent = text;
         if (id) row.style.fontWeight = 'bold';
