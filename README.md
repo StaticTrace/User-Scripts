@@ -52,7 +52,8 @@ Filters for the novel and fan-fic ranking pages.
 - **Only** shows matching books and **Hide** removes them. A book must have every "only" tag, but only one of the "only" genres or authors.
 - Active filters listed together, removable one at a time or with **Clear all**
 - **Hide** button on each book, with a **Show hidden books** option
-- **Hide books in my library**: open your library and load all books once so the script can save them. **Reset** forgets the saved list.
+- **Hide books in my library**: hides books marked **In Library**
+- **Load all novels**: scrolls until the whole ranking is loaded
 - **Save filters** and **Load filters** to move them to another browser or device
 
 Hidden books and **Hide** filters are remembered. **Only** filters reset when the page reloads. Filters apply to the books loaded on the page.
