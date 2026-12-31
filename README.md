@@ -6,7 +6,7 @@ Userscripts for [Tampermonkey](https://www.tampermonkey.net/) that add tools to 
 | - | - | - | - |
 | [Claude Usage Box](#claude-usage-box) | claude.ai | Usage limits and reset times | [Install](https://raw.githubusercontent.com/StaticTrace/User-Scripts/main/claude-usage-box.user.js) |
 | [WebNovel Library Helper](#webnovel-library-helper) | webnovel.com/library | Shelves, notes, sorting and unread badges | [Install](https://raw.githubusercontent.com/StaticTrace/User-Scripts/main/webnovel-library-helper.user.js) |
-| [WebNovel Ranking Helper](#webnovel-ranking-helper) | webnovel.com/ranking (novel and fanfic) | Search, filters and a hide button | [Install](https://raw.githubusercontent.com/StaticTrace/User-Scripts/main/webnovel-ranking-helper.user.js) |
+| [WebNovel Ranking Helper](#webnovel-ranking-helper) | webnovel.com/ranking (novel and fanfic) | Search, filters, a hide button and library hiding | [Install](https://raw.githubusercontent.com/StaticTrace/User-Scripts/main/webnovel-ranking-helper.user.js) |
 
 ## Installation
 
@@ -52,6 +52,7 @@ Filters for the novel and fan-fic ranking pages.
 - **Only** shows matching books and **Hide** removes them. A book must have every "only" tag, but only one of the "only" genres or authors.
 - Active filters listed together, removable one at a time or with **Clear all**
 - **Hide** button on each book, with a **Show hidden books** option
+- **Hide books in my library**: open your library and load all books once so the script can save them. **Reset** forgets the saved list.
 - **Save filters** and **Load filters** to move them to another browser or device
 
 Hidden books and **Hide** filters are remembered. **Only** filters reset when the page reloads. Filters apply to the books loaded on the page.
