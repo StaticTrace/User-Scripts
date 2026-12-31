@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         WebNovel Library Helper
 // @namespace    wn-library-helper
-// @version      0.12.1
+// @version      0.13.0
 // @description  Search, sort, unread badges and shelves for your WebNovel library
 // @match        https://www.webnovel.com/library*
 // @grant        GM_getValue
@@ -17,6 +17,7 @@
   const save = () => GM_setValue('books', books);
   let nextIndex = 0;
   let timer = 0;
+  let loading = false; // while true, every book shows in site order
 
   const style = document.createElement('style');
   style.textContent = `
@@ -295,14 +296,15 @@
     }
     if (changed) save();
 
+    const order = loading ? 'original' : sort.value;
     const compare = {
       original: () => 0,
       least: (a, b) => (a.unread || Infinity) - (b.unread || Infinity), // caught up goes last
       most: (a, b) => b.unread - a.unread,
       title: (a, b) => a.title.localeCompare(b.title),
-    }[sort.value];
+    }[order];
     const sorted = [...list].sort((a, b) =>
-      (sort.value === 'original' ? 0 : a.unavailable - b.unavailable) ||
+      (order === 'original' ? 0 : a.unavailable - b.unavailable) ||
       compare(a, b) || a.item.dataset.wnhIndex - b.item.dataset.wnhIndex);
 
     if (sorted.some((book, i) => book !== list[i])) {
@@ -325,8 +327,8 @@
         updated: book.updated && !book.unavailable,
         unavailable: book.unavailable,
       }[updates.value];
-      const show = onShelf && inView &&
-        `${book.title} ${books[book.id].note || ''}`.toLowerCase().includes(query);
+      const show = loading || (onShelf && inView &&
+        `${book.title} ${books[book.id].note || ''}`.toLowerCase().includes(query));
       book.item.style.display = show ? '' : 'none';
       if (show) shown++;
     }
@@ -388,29 +390,36 @@
   backUpButton.addEventListener('click', backUp);
   restoreButton.addEventListener('click', () => picker.click());
 
-  // Scrolls to the bottom until the site stops adding books. Click again to stop.
+  // Scrolls to the end until the site stops adding books. Click again to stop.
   const loadButton = panel.querySelector('.wnh-load');
   const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
-  let loading = false;
+  let stop = false;
   loadButton.addEventListener('click', async () => {
-    if (loading) { loading = false; return; }
+    if (loading) { stop = true; return; }
     loading = true;
+    stop = false;
     const startY = window.scrollY;
+    refresh(); // filters would make the page too short to scroll
     let count = getCards().length;
-    let idle = 0;
-    while (loading && idle < 5) {
+    let misses = 0; // tries in a row that brought no books
+    while (!stop && misses < 6) {
       loadButton.textContent = `Stop (${count} loaded)`;
-      window.scrollBy(0, -600);
+      // Away from the end, to the last book, then the very bottom, so the site notices.
+      window.scrollBy(0, -window.innerHeight);
+      await wait(100);
+      getCards().at(-1)?.scrollIntoView();
       await wait(100);
       window.scrollTo(0, document.documentElement.scrollHeight);
       window.dispatchEvent(new Event('scroll'));
-      await wait(900);
+      // Carry on as soon as books arrive. Try again after about 2 seconds if none do.
+      for (let i = 0; i < 20 && !stop && getCards().length <= count; i++) await wait(100);
       const now = getCards().length;
-      idle = now > count ? 0 : idle + 1;
+      // A hidden tab may not load anything, so don't give up while you're away.
+      misses = now > count || document.hidden ? 0 : misses + 1;
       count = now;
     }
     loading = false;
-    loadButton.textContent = 'Load all books';
+    loadButton.textContent = stop ? 'Load all books' : `${count} loaded. Check again`;
     window.scrollTo(0, startY);
     refresh();
   });
