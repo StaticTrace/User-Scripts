@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         WebNovel Ranking Helper
 // @namespace    wn-ranking-helper
-// @version      0.7.0
-// @description  Search, tag, genre and author filters and a hide button for WebNovel novel and fan-fic rankings
+// @version      0.9.0
+// @description  Search, tag, genre and author filters a hide button and library hiding for WebNovel novel and fan-fic rankings
 // @match        https://www.webnovel.com/ranking/*
 // @grant        GM_getValue
 // @grant        GM_setValue
@@ -79,7 +79,8 @@
     #wnr-panel .wnr-row [data-mode="not"][aria-pressed="true"] { background: var(--danger); }
     .wnr-body label { display: flex; align-items: center; gap: 8px; margin: 0; }
     .wnr-foot { display: flex; gap: 8px; }
-    #wnr-panel .wnr-foot button { flex: 1; padding: 7px; }
+    #wnr-panel .wnr-all { flex: none; padding: 7px; border-color: transparent; background: var(--accent);
+      color: #fff; font-weight: 600; }
     #wnr-panel.wnr-collapsed { left: auto; right: 16px; bottom: 16px; width: auto; height: auto;
       border: 0; background: none; box-shadow: none; }
     .wnr-collapsed .wnr-body { display: none; }
@@ -106,7 +107,9 @@
       <input type="search" class="wnr-find" placeholder="Find tags" aria-label="Find in this list">
       <div class="wnr-none" hidden></div>
       <div class="wnr-list"></div>
+      <button type="button" class="wnr-all">Load all novels</button>
       <label><input type="checkbox"><span class="wnr-hidden">Show hidden books</span></label>
+      <label><input type="checkbox" class="wnr-owned"><span class="wnr-owned-count"></span></label>
       <div class="wnr-foot"><button type="button" class="wnr-save">Save filters</button>
         <button type="button" class="wnr-load">Load filters</button></div>
       <input type="file" accept=".json" hidden>
@@ -120,10 +123,13 @@
   const activeBar = $('.wnr-active');
   const none = $('.wnr-none');
   const showHidden = $('input[type="checkbox"]');
+  const hideLibrary = $('.wnr-owned');
+  hideLibrary.checked = GM_getValue('hideLibrary', true);
   const body = $('.wnr-body');
   const openButton = $('.wnr-open');
   let current = sections[0];
   let drawnList = '';
+  let loading = false;
 
   // The author isn't a link: it's the text after the genre, as in "Games · Name".
   function readAuthor(el) {
@@ -168,9 +174,16 @@
     return !only.size || [...only][match](value => values.has(value));
   }
 
+  // The site shows "Add" by default, and "In Library" for books you have.
+  function inLibrary({ el }) {
+    const label = el.querySelector('._add_library');
+    return Boolean(label && getComputedStyle(label).display !== 'none');
+  }
+
   // Every filter a book has to pass. New filters go here.
   function isVisible(card, isHidden, query) {
     return (showHidden.checked || !isHidden) &&
+      !(hideLibrary.checked && card.owned) &&
       sections.every(section => passesSection(section, card)) &&
       (!query || searchText(card).includes(query));
   }
@@ -336,9 +349,12 @@
     const query = search.value.trim().toLowerCase();
     let shown = 0;
     let hiddenHere = 0;
+    let ownedHere = 0;
     for (const card of cards) {
       const isHidden = hidden.has(card.id);
-      const visible = isVisible(card, isHidden, query);
+      card.owned = inLibrary(card);
+      if (card.owned) ownedHere++;
+      const visible = loading || isVisible(card, isHidden, query);
       drawHideButton(card, isHidden);
       card.el.style.display = visible ? '' : 'none';
       card.el.style.opacity = isHidden ? '0.5' : '';
@@ -357,8 +373,9 @@
     openButton.textContent = shown < cards.length ? `Filters ${shown}/${cards.length}` : 'Filters';
     $('.wnr-count').textContent = `${count} books shown`;
     $('.wnr-hidden').textContent = `Show hidden books (${hiddenHere})`;
+    $('.wnr-owned-count').textContent = `Hide books in my library (${ownedHere})`;
     document.documentElement.classList.toggle('wnr-dark', isDarkPage());
-    observer.observe(document.body, { childList: true, subtree: true });
+    observer.observe(document.body, { childList: true, subtree: true, attributeFilter: ['class', 'style'] });
   }
 
   // The scroll event nudges the site's lazy image loader after cards move.
@@ -367,8 +384,10 @@
     window.dispatchEvent(new Event('scroll'));
   }
 
-  const observer = new MutationObserver(() => {
-    if (!timer) timer = setTimeout(() => { timer = 0; render(); }, 200);
+  // Attribute changes only matter on the library button and its label.
+  const observer = new MutationObserver(changes => {
+    if (timer || !changes.some(c => c.type === 'childList' || c.target.matches('._add_library, .add_to_library'))) return;
+    timer = setTimeout(() => { timer = 0; render(); }, 200);
   });
 
   for (const section of sections) {
@@ -403,8 +422,37 @@
     if (picker.files[0]) await loadFilters(picker.files[0]);
     picker.value = '';
   });
+  // Scrolls down until the site stops adding books. Click again to stop.
+  const loadButton = $('.wnr-all');
+  const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
+  loadButton.addEventListener('click', async () => {
+    if (loading) { loading = false; loadButton.disabled = true; return; }
+    loading = true; // every book shows meanwhile, so the page stays long enough to scroll
+    apply();
+    const startY = window.scrollY;
+    let count = 0;
+    let idle = 0;
+    while (loading && idle < 5) {
+      const cards = getCards();
+      idle = cards.length > count ? 0 : idle + 1;
+      count = cards.length;
+      loadButton.textContent = `Stop (${count} loaded)`;
+      cards.at(-1)?.el.scrollIntoView();
+      window.dispatchEvent(new Event('scroll'));
+      await wait(100);
+      window.scrollTo(0, document.documentElement.scrollHeight);
+      window.dispatchEvent(new Event('scroll'));
+      await wait(900);
+    }
+    loading = false;
+    loadButton.disabled = false;
+    loadButton.textContent = 'Load all novels';
+    window.scrollTo(0, startY);
+    apply();
+  });
   search.addEventListener('input', apply);
   showHidden.addEventListener('change', apply);
+  hideLibrary.addEventListener('change', () => { GM_setValue('hideLibrary', hideLibrary.checked); apply(); });
   window.addEventListener('focus', render);
   openButton.addEventListener('click', () => { GM_setValue('collapsed', false); render(); });
   $('.wnr-close').addEventListener('click', () => { GM_setValue('collapsed', true); render(); openButton.focus(); });
